@@ -1,47 +1,128 @@
+
 package com.bragegate.network;
 
-import com.bragegate.config.ConfigManager;
-import com.bragegate.utils.Logger;
-import java.net.*;
+import org.bukkit.plugin.java.JavaPlugin;
 
-public class BedrockServer {
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetSocketAddress;
+import java.net.SocketException;
+import java.util.Arrays;
 
-    private final ConfigManager config;
+public final class BedrockServer {
 
-    public BedrockServer(ConfigManager config) {
-        this.config = config;
+    private final JavaPlugin plugin;
+
+    private DatagramSocket socket;
+    private Thread worker;
+    private volatile boolean running;
+
+    public BedrockServer(JavaPlugin plugin) {
+        this.plugin = plugin;
     }
 
-    public void start() {
-        Thread thread = new Thread(() -> {
-            try (DatagramSocket socket = new DatagramSocket(
-                    new InetSocketAddress(
-                        config.bedrockAddress(),
-                        config.bedrockPort()))) {
+    public synchronized void start() throws IOException {
+        if (running) {
+            return;
+        }
 
-                Logger.info("Escuchando UDP Bedrock en " +
-                    config.bedrockAddress() + ":" + config.bedrockPort());
+        String address = plugin.getConfig().getString(
+            "server.bedrock.address",
+            "0.0.0.0"
+        );
 
-                byte[] buffer = new byte[2048];
+        int port = plugin.getConfig().getInt(
+            "server.bedrock.port",
+            25566
+        );
 
-                while (!Thread.currentThread().isInterrupted()) {
-                    DatagramPacket packet =
-                        new DatagramPacket(buffer, buffer.length);
+        if (port < 1 || port > 65535) {
+            throw new IOException("Puerto UDP inválido: " + port);
+        }
 
-                    socket.receive(packet);
+        socket = new DatagramSocket(null);
+        socket.setReuseAddress(false);
+        socket.bind(new InetSocketAddress(address, port));
 
-                    Logger.info("Datagrama UDP recibido de " +
-                        packet.getAddress() + ":" + packet.getPort());
+        running = true;
 
-                    // Prototipo: todavía no implementa RakNet.
+        worker = new Thread(
+            this::receivePackets,
+            "BrageGate-Bedrock"
+        );
+
+        worker.setDaemon(true);
+        worker.start();
+
+        plugin.getLogger().info(
+            "Receptor UDP iniciado en " + address + ":" + port
+        );
+    }
+
+    private void receivePackets() {
+        byte[] buffer = new byte[65507];
+
+        while (running) {
+            DatagramPacket packet = new DatagramPacket(
+                buffer,
+                buffer.length
+            );
+
+            try {
+                socket.receive(packet);
+
+                byte[] data = Arrays.copyOfRange(
+                    packet.getData(),
+                    packet.getOffset(),
+                    packet.getOffset() + packet.getLength()
+                );
+
+                String sender = packet.getAddress().getHostAddress()
+                    + ":" + packet.getPort();
+
+                if (plugin.getConfig().getBoolean("settings.debug", false)) {
+                    plugin.getLogger().info(
+                        "UDP recibido de " + sender
+                        + " | Bytes: " + data.length
+                    );
                 }
 
-            } catch (Exception e) {
-                Logger.error("Error del servidor Bedrock: " + e.getMessage());
-            }
-        }, "BrageGate-Bedrock");
+            } catch (SocketException e) {
+                if (running) {
+                    plugin.getLogger().severe(
+                        "Error en el socket UDP: " + e.getMessage()
+                    );
+                }
+                break;
 
-        thread.setDaemon(false);
-        thread.start();
+            } catch (IOException e) {
+                if (running) {
+                    plugin.getLogger().warning(
+                        "Error recibiendo UDP: " + e.getMessage()
+                    );
+                }
+            }
+        }
+    }
+
+    public synchronized void stop() {
+        running = false;
+
+        if (socket != null && !socket.isClosed()) {
+            socket.close();
+        }
+
+        if (worker != null) {
+            worker.interrupt();
+        }
+
+        plugin.getLogger().info(
+            "Receptor UDP detenido."
+        );
+    }
+
+    public boolean isRunning() {
+        return running;
     }
 }
