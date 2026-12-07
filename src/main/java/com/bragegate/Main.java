@@ -1,27 +1,16 @@
 
 package com.bragegate;
 
-import com.bragegate.config.ConfigManager;
-import com.bragegate.network.JavaServer;
-import com.bragegate.network.BedrockServer;
-import com.bragegate.utils.Logger;
+/**
+ * BrageGate se inicia desde BrageGate.java,
+ * mediante el ciclo de vida de Paper.
+ *
+ * Esta clase se conserva vacía para evitar
+ * referencias antiguas del proyecto.
+ */
+public final class Main {
 
-public class Main {
-
-    public static void main(String[] args) {
-        Logger.info("Iniciando BrageGate...");
-
-        ConfigManager config = new ConfigManager();
-        config.load();
-
-        if (config.javaEnabled()) {
-            new JavaServer(config).start();
-        }
-
-        if (config.bedrockEnabled()) {
-            new BedrockServer(config).start();
-        }
-
-        Logger.info("BrageGate iniciado.");
+    private Main() {
+        // No se utiliza como punto de entrada.
     }
 }
