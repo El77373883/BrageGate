@@ -4,4 +4,4 @@ version: 1.0.0
 main: com.bragegate.BrageGate
 api-version: '1.21'
 author: BrageGate
-description: Independently developed Java and Bedrock connectivity plugin
+description: Independent Bedrock to Java bridge
